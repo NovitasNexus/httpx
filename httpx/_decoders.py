@@ -62,9 +62,13 @@ class DeflateDecoder(ContentDecoder):
 
     def __init__(self) -> None:
         self.first_attempt = True
+        self.seen_data = False
         self.decompressor = zlib.decompressobj()
 
     def decode(self, data: bytes) -> bytes:
+        if not data:
+            return b""
+        self.seen_data = True
         was_first_attempt = self.first_attempt
         self.first_attempt = False
         try:
@@ -77,9 +81,12 @@ class DeflateDecoder(ContentDecoder):
 
     def flush(self) -> bytes:
         try:
-            return self.decompressor.flush()
+            ret = self.decompressor.flush()
         except zlib.error as exc:  # pragma: no cover
             raise DecodingError(str(exc)) from exc
+        if self.seen_data and not self.decompressor.eof:
+            raise DecodingError("Deflate data is incomplete")
+        return ret
 
 
 class GZipDecoder(ContentDecoder):
